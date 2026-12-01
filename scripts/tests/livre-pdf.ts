@@ -13,7 +13,7 @@ import { buildPrintPdfs, buildReadingPdf, toBlocks, frenchTypography } from '../
 import type { PrintBook, PrintPhoto } from '../../lib/loomina/book-pdf';
 
 const OUT = process.argv[2] ?? path.join(process.cwd(), 'tmp-livre-pdf');
-const SUZANNE = '/mnt/project-files/Livre simulé de Suzanne (après corrections).md';
+const SUZANNE = path.join(__dirname, 'fixtures', 'livre-suzanne.md');
 
 function chaptersFrom(md: string) {
     return md
