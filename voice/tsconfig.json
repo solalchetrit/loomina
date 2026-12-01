@@ -9,7 +9,17 @@
     "resolveJsonModule": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@/*": [
+        "../*"
+      ]
+    }
   },
-  "include": ["src/**/*.ts", "../lib/loomina/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "../lib/loomina/**/*.ts"
+  ]
 }
