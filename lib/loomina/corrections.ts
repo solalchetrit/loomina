@@ -28,6 +28,8 @@ export interface PendingCorrection {
     text: string;
     at: string;
     attempts?: number;
+    /** Ne pas prévenir l'auteur (correction venue de la relecture des noms, qu'il vient de faire lui-même). */
+    quiet?: boolean;
 }
 
 /** Délai avant d'appliquer une remarque : l'auteur peut encore en ajouter d'autres. */
@@ -55,8 +57,8 @@ async function writePending(projectId: string, change: (list: PendingCorrection[
 }
 
 /** L'auteur vient d'écrire une remarque : elle attend son tour. */
-export async function queueCorrection(projectId: string, chapter: number, text: string): Promise<void> {
-    const entry: PendingCorrection = { id: crypto.randomUUID(), chapter, text: text.slice(0, 300), at: new Date().toISOString() };
+export async function queueCorrection(projectId: string, chapter: number, text: string, opts: { quiet?: boolean } = {}): Promise<void> {
+    const entry: PendingCorrection = { id: crypto.randomUUID(), chapter, text: text.slice(0, 300), at: new Date().toISOString(), ...(opts.quiet ? { quiet: true } : {}) };
     await writePending(projectId, (list) => [...list, entry].slice(-MAX_PENDING));
 }
 
@@ -109,6 +111,7 @@ async function applyOne(project: Project, profile: Profile, c: PendingCorrection
 
     if (after !== before) await carryIntoBook({ projectId: project.id, source: c.chapter, before, after, correction: c.text, origin: SITE.url }).catch((err) => console.warn('[remarque] report dans le livre :', err instanceof Error ? err.message : err));
 
+    if (c.quiet) return;
     // Prévenir l'auteur : e-mail si l'adresse du compte est la sienne (pas celle
     // de la personne qui a offert le livre), SMS sinon ou si l'e-mail ne part pas.
     const texts = doneTexts(profile, (chapter.title as string | null) ?? `Récit ${c.chapter}`);

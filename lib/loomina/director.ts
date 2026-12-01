@@ -345,6 +345,8 @@ interface DirectorInput {
     context: LoominaContext;
     phase: Phase;
     firstName: string;
+    /** Nom de famille donné à la commande : il fait foi (Patricia Djian, notée « Dion » le 01/12/2026). */
+    lastName?: string | null;
     politeness: string | null;
     durationSeconds: number | null;
     /** `profiles.sensitive_topics` : réglés sur le site ou dits au téléphone. */
@@ -379,6 +381,7 @@ ${suggestions.length ? suggestions.map((t, i) => `${i + 1}. ${t}`).join('\n') : 
 
 # INTERLOCUTEUR
 Prénom : ${params.firstName}
+Nom de famille donné à la commande : ${params.lastName?.trim() ? `${params.lastName.trim()} (il fait foi : écris-le exactement ainsi dans \`identity.full_name\`, ne le remplace jamais par ce que la transcription a compris ; un nom de naissance différent s'ajoute à côté, « née … »)` : 'inconnu'}
 Tutoiement/vouvoiement : ${params.politeness === 'tu' ? 'tu — rédige `next_question` en tutoyant' : 'vous — rédige `next_question` en vouvoyant'}
 Durée de l'appel : ${params.durationSeconds ?? 'inconnue'} secondes
 
@@ -450,8 +453,14 @@ export async function runDirector(params: DirectorInput): Promise<DirectorResult
     const suggestions = params.context.suggested_topics ?? [];
     // Les suggestions ne passent jamais par la plume du modèle : on garde
     // celles qu'il a reçues, le pipeline retire les sujets couverts.
+    const parsedContext = normalizeContext(parsed.context);
+    // Le nom de famille de la commande fait foi, même si le modèle a recopié la transcription.
+    const lastName = params.lastName?.trim();
+    if (lastName && parsedContext.identity && !parsedContext.identity.full_name?.toLowerCase().includes(lastName.toLowerCase())) {
+        parsedContext.identity.full_name = `${params.firstName} ${lastName}`;
+    }
     const context = {
-        ...normalizeContext(parsed.context),
+        ...parsedContext,
         suggested_topics: suggestions,
         author_corrections: params.context.author_corrections ?? [],
     };

@@ -124,12 +124,16 @@ export async function callCosts(interviews: InterviewRow[], detail?: { phone: st
     // Pour le détail : compositions du livre et écoutes, rattachées à l'appel qui les a déclenchées.
     const ids = interviews.map((i) => String(i.id));
     const reviews = new Map<string, number>();
+    const checks = new Map<string, number>();
     let editions: Array<{ created_at: string; usage: Record<string, { input: number; cached: number; output: number }> | null }> = [];
     if (detail) {
-        const [r, e] = await Promise.all([
+        const [r, e, v] = await Promise.all([
             ids.length ? db().from('call_reviews').select('interview_id, cost_usd').in('interview_id', ids) : Promise.resolve({ data: [] }),
             detail.projectId ? db().from('book_editions').select('created_at, usage').eq('project_id', detail.projectId).limit(500) : Promise.resolve({ data: [] }),
+            // La relecture des noms (01/12/2026). Table absente avant la migration : rien.
+            ids.length ? db().from('verifications').select('interview_id, cost_usd').in('interview_id', ids) : Promise.resolve({ data: [] }),
         ]);
+        for (const row of (v.data ?? []) as Array<{ interview_id: string; cost_usd: number | null }>) if (row.cost_usd != null) checks.set(row.interview_id, Number(row.cost_usd));
         for (const row of (r.data ?? []) as Array<{ interview_id: string; cost_usd: number | null }>) if (row.cost_usd != null) reviews.set(row.interview_id, Number(row.cost_usd));
         editions = ((e.data ?? []) as typeof editions) ?? [];
         // Sans la colonne `usage` (migration pas encore passée), on relit sans elle.
@@ -245,6 +249,8 @@ export async function callCosts(interviews: InterviewRow[], detail?: { phone: st
 
                 const review = reviews.get(id);
                 if (review != null) items.push({ provider: 'OpenAI', label: 'Écoute de l’appel', detail: 'réécoute de la voix du narrateur et comparaison au transcript', amount: eur(review), source: 'réel' });
+                const check = checks.get(id);
+                if (check != null) items.push({ provider: 'OpenAI', label: 'Relecture des noms', detail: 'noms et lieux douteux relevés pour le SMS « Loomina a besoin de toi »', amount: eur(check), source: 'réel' });
             }
 
             const sum = (pred: (x: CostItem) => boolean) => items.filter(pred).reduce((s, x) => s + x.amount, 0);

@@ -318,7 +318,9 @@ export function phaseCheck(project: Project, vars: Record<string, string>): { as
     const final = isFinalPhase(phase);
     const ask = final
         ? `Je crois qu'on a fait un beau tour de ${tu ? 'ta' : 'votre'} vie. ${tu ? 'Tu veux' : 'Vous voulez'} encore ajouter quelque chose, ou on considère que le livre est complet ?`
-        : `Je crois qu'on a bien fait le tour de ${here}. ${tu ? 'Tu veux' : 'Vous voulez'} y ajouter quelque chose, ou on passe à ${spokenPhase((phase + 1) as Phase, tu)} ?`;
+        : // Pas de « on a fait le tour » avant la fin (Patricia, 01/12/2026 : « Je crois
+          // qu'on a bien fait le tour des grandes lignes de ta vie » sonnait comme un livre fini).
+          `On a maintenant une bonne base sur ${here}, et ce n'est que le début du livre. ${tu ? 'Tu veux' : 'Vous voulez'} y ajouter quelque chose, ou on passe à ${spokenPhase((phase + 1) as Phase, tu)} ?`;
     // Demande de Solal (17/11/2026) : Loomina marque la fin de la partie en
     // rappelant ce qui a été raconté, avant de demander s'il manque quelque chose.
     const told = PHASE_AXES[phase].map((a) => `- ${a.label}`).join('\n');
@@ -331,6 +333,7 @@ export function phaseCheck(project: Project, vars: Record<string, string>): { as
             ? `- Si ${name} dit que le livre est complet : c'est la fin de l'aventure, marque-la. Remercie chaleureusement, puis dis clairement, en deux ou trois phrases courtes : que son livre est terminé ; que l'équipe le relit et le met en page ; que sa première version complète lui sera envoyée d'ici une semaine, par e-mail, et qu'elle sera aussi à lire sur le site, dans son espace ; qu'un message vient de lui être envoyé pour le lui rappeler. Ajoute qu'un appel reste possible pour un souvenir oublié. Dis au revoir, puis termine l'appel. C'est la seule autre réplique où tu peux dépasser 30 mots.`
             : `- Si ${name} veut passer à la suite : enchaîne dans ce même appel sur ${spokenPhase((phase + 1) as Phase, tu)}, avec une première question ouverte tirée de ces pistes.\n${fillTemplate(phaseObjective((phase + 1) as Phase), vars)}`,
         `- Ne parle jamais de « phase » ni de numéro : ${name} ne connaît pas ces mots.`,
+        ...(final ? [] : [`- Ne dis jamais, ni ne laisse entendre, qu'on a « fait le tour » de sa vie ou que le livre est fini : c'est seulement une étape, le livre continue avec ${spokenPhase((phase + 1) as Phase, tu)}.`]),
     ].join('\n');
     return { ask, block };
 }

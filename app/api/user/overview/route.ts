@@ -13,6 +13,7 @@ import { totalExtraCopies } from '@/lib/loomina/extra-copies';
 import { readShipping } from '@/lib/loomina/shipping';
 import { readPhaseState } from '@/lib/loomina/phase-plan';
 import { buildWeave } from '@/lib/loomina/weave';
+import { openVerifications } from '@/lib/loomina/verification';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -80,10 +81,17 @@ export async function GET(request: NextRequest) {
         const completed = project.status === 'completed';
         const words = chapters.data.reduce((n, c) => n + ((c.word_count as number) ?? 0), 0);
 
+        // « Loomina a besoin de toi » : des noms de ses derniers appels à vérifier (01/12/2026).
+        const checks = await openVerifications(project.id);
+        const verification = checks.length
+            ? { token: checks[0].token, count: checks.reduce((n, c) => n + (Array.isArray(c.items) ? c.items.length : 0), 0) }
+            : null;
+
         return NextResponse.json({
             firstName: profile.first_name,
             prefs,
             welcome,
+            verification,
             shipping: readShipping(pmeta),
             // Exemplaires en plus déjà commandés (lib/loomina/extra-copies.ts).
             extraCopies: totalExtraCopies(pmeta),

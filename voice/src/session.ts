@@ -53,6 +53,33 @@ const REPLY_DELAY_MS = Number(process.env.VOICE_REPLY_DELAY_MS ?? 2000);
 export const CUT_NOTE = "Ta dernière réplique a été coupée : la personne a continué à parler et n'en a entendu que le début. Ne la répète pas et ne résume rien. Tiens compte de tout ce qu'elle vient de raconter, pas seulement de sa dernière phrase : un écho très court sur UN détail nouveau, puis ta question.";
 
 /**
+ * La personne dit qu'elle veut arrêter (appel de Patricia, 01/12/2026 : « Est-ce
+ * qu'on peut voir la suite demain », « on peut remettre demain », « là, je dois
+ * partir » : trois demandes avant que Loomina raccroche, et dans le dernier
+ * appel « au revoir » suivi d'une nouvelle question). Repéré par le code, pas
+ * seulement par la consigne : une note passe en dernier au modèle.
+ */
+const STOP_WISH = new RegExp(
+    [
+        String.raw`\b(?:on|tu|vous)\s+(?:peu[xt]|pourr(?:a|ai[st]?|ait|ez)|va|vas|veu[xt]|pouvez|voudrais)\s+(?:\S+\s+){0,3}?(?:demain|plus tard|une autre fois|la prochaine fois|un autre jour)`,
+        String.raw`\b(?:la suite|on continue|on continuera|on reprend|on reprendra|on remet|on se rappelle|on s'appelle|on se parle)\s+(?:\S+\s+){0,2}?(?:demain|plus tard|une autre fois|la prochaine fois|un autre jour)`,
+        String.raw`\bje (?:dois|vais|voudrais|veux|vais devoir) (?:partir|y aller|raccrocher|vous laisser|te laisser|arrêter|m'arrêter|filer|sortir)`,
+        String.raw`\b(?:je n'ai|j'ai|j'ai plus|je n'ai plus) pas (?:le )?temps\b|\bj'ai plus le temps\b|\bpas le temps (?:là|maintenant|aujourd'hui)`,
+        String.raw`\bje (?:te|vous) rappelle\b`,
+        String.raw`\bje suis (?:pressée?|fatiguée?|attendue?)\b`,
+        String.raw`\b(?:on (?:s'arrête|arrête|peut arrêter|va arrêter)|arrêtons|ça suffit pour aujourd'hui|c'est tout pour aujourd'hui)\b`,
+        String.raw`(?:^|\s)(?:à demain|au revoir)[\s.,!]*$`,
+    ].join('|'),
+    'i'
+);
+export function wantsToStop(text: string): boolean {
+    return STOP_WISH.test(text.replace(/[’]/g, "'").trim());
+}
+
+/** Note glissée en dernier quand la personne veut arrêter (voir STOP_WISH). */
+export const STOP_NOTE = "La personne vient de dire qu'elle veut arrêter, ou qu'elle doit partir. Si c'est bien le cas (et pas un « au revoir » ou un « à demain » qui fait partie de son souvenir), arrête MAINTENANT : aucune question, pas même une dernière. Une seule réplique courte et chaleureuse : merci pour ce moment, vous reprendrez la prochaine fois, au revoir, puis ##END_CALL##.";
+
+/**
  * Phrase sans doute pas finie : la transcription n'a pas mis de point final
  * (« Donc, j'étais plutôt dans ma », « Qui est »), ou elle s'arrête sur un
  * mot qui annonce une suite (« et », « parce que », « en fait »).
@@ -575,6 +602,9 @@ export class CallSession {
         if (lastBot?.cut) {
             messages.push({ role: 'system', content: CUT_NOTE });
         }
+        // La personne veut arrêter : cette note passe après toutes les autres.
+        const lastTurn = this.turns[this.turns.length - 1];
+        const stop = lastTurn?.role === 'user' && wantsToStop(lastTurn.message);
         // Le modèle ne voit pas l'heure. La note va en dernier : le début de
         // la conversation reste identique d'une réplique à l'autre (cache).
         if (this.plan.demo) {
@@ -583,6 +613,7 @@ export class CallSession {
             const elapsed = (Date.now() - this.startedAt.getTime()) / 1000;
             messages.push({ role: 'system', content: timeNote(elapsed, this.plan.targetMinutes) });
         }
+        if (stop) messages.push({ role: 'system', content: STOP_NOTE });
         return messages;
     }
 
