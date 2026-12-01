@@ -97,7 +97,7 @@ Réponds en JSON :
   "entendu": "le mot ou groupe de mots EXACTEMENT tel qu'il est écrit dans le récit (il sera remplacé tel quel)",
   "proposition": "la bonne orthographe probable, ou null",
   "choix": ["2 à 4 possibilités si tu hésites, sinon []"],
-  "question": "une question courte et simple pour la personne, au {{politesse}}, qui dit pourquoi on demande (« J'ai écrit « Mendis » pour la boîte de nuit de Tel-Aviv. Est-ce que c'était plutôt « Mandy's » ? »)",
+  "question": "une question courte et simple pour la personne, au {{politesse}}, qui dit pourquoi on demande. Loomina en parle à la troisième personne, jamais « je » (« Pour la boîte de nuit de Tel-Aviv, Loomina a noté « Mendis ». Était-ce plutôt « Mandy's » ? »)",
   "extrait": "la phrase du récit où il apparaît, raccourcie à 20 mots au plus"
 } ] }`;
 
@@ -225,8 +225,8 @@ export function verificationSms(profile: Pick<Profile, 'first_name' | 'politenes
     const link = verificationUrl(token).replace(/^https?:\/\/(www\.)?/, '');
     const what = count > 1 ? `${count} noms` : 'un nom';
     return tu
-        ? `${hello}, Loomina a besoin de toi : j'ai un doute sur ${what} de ton dernier appel. Une minute pour vérifier : ${link}`
-        : `${hello}, Loomina a besoin de vous : j'ai un doute sur ${what} de votre dernier appel. Une minute pour vérifier : ${link}`;
+        ? `${hello}, Loomina a besoin de toi : il a un doute sur ${what} de ton dernier appel. Une minute pour vérifier : ${link}`
+        : `${hello}, Loomina a besoin de vous : il a un doute sur ${what} de votre dernier appel. Une minute pour vérifier : ${link}`;
 }
 
 /** Entre 9 h et 20 h, heure de Paris : on n'envoie pas de SMS la nuit. */

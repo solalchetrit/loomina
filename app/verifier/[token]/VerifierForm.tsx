@@ -42,7 +42,7 @@ export default function VerifierForm({ token, items, tu }: { token: string; item
       <div className="mt-10 rounded-[20px] bg-[var(--canvas)] px-6 py-6">
         <p className="text-[20px] font-extrabold">Merci, c’est noté.</p>
         <p className="mt-2 text-[17px] text-[var(--ink-2)]">
-          {tu ? "Ton livre est corrigé dans les minutes qui viennent, et je m’en souviendrai aux prochains appels." : "Votre livre est corrigé dans les minutes qui viennent, et je m’en souviendrai aux prochains appels."}
+          {tu ? "Ton livre est corrigé dans les minutes qui viennent, et Loomina s’en souviendra aux prochains appels." : "Votre livre est corrigé dans les minutes qui viennent, et Loomina s’en souviendra aux prochains appels."}
         </p>
         <div className="mt-6">
           <Button href="/dashboard" size="lg">{tu ? "Lire mon livre" : "Lire mon livre"}</Button>
@@ -57,7 +57,7 @@ export default function VerifierForm({ token, items, tu }: { token: string; item
     }`;
 
   return (
-    <div className="mt-10 space-y-5">
+    <div className="mt-6 space-y-5">
       {items.map((item, n) => {
         const a = answers[item.id];
         const options = [...(item.proposition ? [item.proposition] : []), ...item.choix.filter((c) => c !== item.proposition)].filter(
