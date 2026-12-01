@@ -29,6 +29,7 @@ import { sweepCallEves } from '@/lib/loomina/call-mails';
 import { sweepGiftReveals } from '@/lib/loomina/gift-reveal';
 import { sweepRecap } from '@/lib/admin/recap';
 import { sweepEditions } from '@/lib/loomina/book-edition';
+import { sweepVerifications } from '@/lib/loomina/verification';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -69,6 +70,10 @@ async function handle(request: NextRequest) {
         // quelques minutes après avoir été écrites.
         const corrections = await sweepCorrections();
         if (corrections.applied || corrections.failed) console.info('[jobs] remarques d’auteur :', corrections);
+
+        // La relecture des noms après chaque appel, et le SMS « Loomina a besoin de toi » (01/12/2026).
+        const verifications = await sweepVerifications();
+        if (verifications.prepared || verifications.sent) console.info('[jobs] relecture des noms :', verifications);
 
         // Les récits de démo en échec (OpenAI à sec…) ou dont le SMS n'est pas parti.
         const demos = await sweepDemoStories();
@@ -112,6 +117,7 @@ async function handle(request: NextRequest) {
             picked,
             results,
             corrections,
+            verifications,
             demos,
             watch,
             carts: carts.sent,

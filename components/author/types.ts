@@ -58,6 +58,8 @@ export interface Overview {
    * (rien si un appel a déjà donné la réponse). Absent : pas d'accueil.
    */
   welcome?: { politeness: boolean; topics: boolean } | null;
+  /** Des noms de ses derniers appels à vérifier : « Loomina a besoin de vous » (01/12/2026). */
+  verification?: { token: string; count: number } | null;
   /** L'adresse d'envoi du livre, demandée une fois le livre terminé (null : pas encore donnée). */
   shipping?: { name: string; line1: string; line2: string | null; postalCode: string; city: string } | null;
   /** Le livre après « terminé » : relu, à l'impression, expédié, reçu (lib/loomina/fulfillment.ts). */

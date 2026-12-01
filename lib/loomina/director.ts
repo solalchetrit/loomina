@@ -39,7 +39,7 @@ function openai(): OpenAI {
     // sous les 300 s de la fonction : Directeur 2 × 45 s + Écrivain 200 s.
     // la fonction Vercel (300 s) était tuée avant, et l'appel restait bloqué.
     // Pas de nouvel essai du SDK : en cas d'échec on passe au modèle de
-    // repli, plus rapide. Budget : 60 s + 45 s + Écrivain 180 s < 300 s.
+    // repli, plus rapide. Délais : voir DIRECTOR_TIMEOUT_MS plus bas.
     client = new OpenAI({ apiKey, maxRetries: 0 });
     return client;
 }
@@ -55,9 +55,24 @@ function openai(): OpenAI {
 export const DIRECTOR_MODEL = process.env.LOOMINA_DIRECTOR_MODEL?.trim() || 'gpt-5.5';
 export const DIRECTOR_REASONING_EFFORT = 'low';
 export const DIRECTOR_FALLBACK_MODEL = 'gpt-4o';
-export const DIRECTOR_MAX_TOKENS = 2048;
+/**
+ * 26/11/2026 : 2048 → 10240 (Solal : « 5 fois plus longue »). La mémoire du livre grossit à chaque appel et la
+ * réponse avec elle : sur un appel riche en faits (nom, dates, métiers,
+ * enfants), le repli gpt-4o a rendu un JSON coupé net à 2048 jetons, trois
+ * fois de suite, et le récit de l'appel ne s'écrivait jamais.
+ */
+export const DIRECTOR_MAX_TOKENS = 10240;
+/**
+ * Délais du modèle principal puis du repli. Avant : 60 s et 45 s. gpt-5.5
+ * rendait déjà 3 500 à 4 500 jetons par appel, à la limite des 60 s : un
+ * appel dense les dépassait. L'analyse est sauvée avant la rédaction, donc
+ * si la fonction (300 s) est coupée pendant l'Écrivain, l'essai suivant
+ * reprend à la rédaction sans refaire l'analyse. Solal, 26/11 : 200 s.
+ */
+export const DIRECTOR_TIMEOUT_MS = 200_000;
+export const DIRECTOR_FALLBACK_TIMEOUT_MS = 80_000;
 /** Réflexion comprise, pour un modèle à raisonnement. */
-export const DIRECTOR_MAX_COMPLETION_TOKENS = 12000;
+export const DIRECTOR_MAX_COMPLETION_TOKENS = 24000;
 export const DIRECTOR_TEMPERATURE = 0.3;
 
 function isReasoningModel(model: string): boolean {
@@ -251,7 +266,7 @@ Le narrateur peut revenir sur une période déjà couverte, ou prendre de l'avan
 L'Écrivain ne doit écrire que s'il y a quelque chose à raconter. Évalue ce que le narrateur (lignes « User: ») a réellement apporté de NOUVEAU dans cet appel :
 - "none" : rien de racontable — bavardage, questions sur l'assistant, épellations, tests, ou uniquement des choses déjà en mémoire. Aucun chapitre ne sera écrit.
 - "thin" : un ou deux faits nus (« j'ai joué au foot à l'ACBB ») sans anecdote ni détail. Le chapitre fera quelques phrases.
-- "rich" : au moins une anecdote concrète, des détails, des émotions exprimées par le narrateur.
+- "rich" : au moins une anecdote concrète, des détails, des émotions exprimées par le narrateur. OU beaucoup de faits nouveaux, même sans anecdote : un appel où le narrateur survole sa vie (son nom, sa naissance, ses parents, ses métiers, un mariage, une séparation, des enfants, des lieux, des dates) est "rich". Six faits nouveaux ou plus ne sont jamais "thin" : tout ce qu'il a dit doit pouvoir s'écrire.
 Sois sévère : un chapitre de remplissage fait plus de mal qu'un appel sans chapitre.
 
 # SENTIMENT (\`sentiment_score\`)
@@ -330,6 +345,8 @@ interface DirectorInput {
     context: LoominaContext;
     phase: Phase;
     firstName: string;
+    /** Nom de famille donné à la commande : il fait foi (Patricia Djian, notée « Dion » le 01/12/2026). */
+    lastName?: string | null;
     politeness: string | null;
     durationSeconds: number | null;
     /** `profiles.sensitive_topics` : réglés sur le site ou dits au téléphone. */
@@ -364,6 +381,7 @@ ${suggestions.length ? suggestions.map((t, i) => `${i + 1}. ${t}`).join('\n') : 
 
 # INTERLOCUTEUR
 Prénom : ${params.firstName}
+Nom de famille donné à la commande : ${params.lastName?.trim() ? `${params.lastName.trim()} (il fait foi : écris-le exactement ainsi dans \`identity.full_name\`, ne le remplace jamais par ce que la transcription a compris ; un nom de naissance différent s'ajoute à côté, « née … »)` : 'inconnu'}
 Tutoiement/vouvoiement : ${params.politeness === 'tu' ? 'tu — rédige `next_question` en tutoyant' : 'vous — rédige `next_question` en vouvoyant'}
 Durée de l'appel : ${params.durationSeconds ?? 'inconnue'} secondes
 
@@ -403,14 +421,14 @@ export async function runDirector(params: DirectorInput): Promise<DirectorResult
     let raw: string;
     let usage: TokenUsage | undefined;
     try {
-        ({ raw, usage } = await complete(model, system, user, 60_000));
+        ({ raw, usage } = await complete(model, system, user, DIRECTOR_TIMEOUT_MS));
     } catch (err) {
         if (model === DIRECTOR_FALLBACK_MODEL) throw err;
         console.warn(
             `[directeur] ${model} en échec (${err instanceof Error ? err.message : String(err)}), repli sur ${DIRECTOR_FALLBACK_MODEL}`
         );
         model = DIRECTOR_FALLBACK_MODEL;
-        ({ raw, usage } = await complete(model, system, user, 45_000));
+        ({ raw, usage } = await complete(model, system, user, DIRECTOR_FALLBACK_TIMEOUT_MS));
     }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
 
@@ -435,8 +453,14 @@ export async function runDirector(params: DirectorInput): Promise<DirectorResult
     const suggestions = params.context.suggested_topics ?? [];
     // Les suggestions ne passent jamais par la plume du modèle : on garde
     // celles qu'il a reçues, le pipeline retire les sujets couverts.
+    const parsedContext = normalizeContext(parsed.context);
+    // Le nom de famille de la commande fait foi, même si le modèle a recopié la transcription.
+    const lastName = params.lastName?.trim();
+    if (lastName && parsedContext.identity && !parsedContext.identity.full_name?.toLowerCase().includes(lastName.toLowerCase())) {
+        parsedContext.identity.full_name = `${params.firstName} ${lastName}`;
+    }
     const context = {
-        ...normalizeContext(parsed.context),
+        ...parsedContext,
         suggested_topics: suggestions,
         author_corrections: params.context.author_corrections ?? [],
     };

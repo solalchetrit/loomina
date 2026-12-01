@@ -222,6 +222,20 @@ export default function AuthorSpace({
           {tab === "apercu" && <p className="text-[15px] font-semibold text-[var(--ink-3)]">{title}</p>}
         </header>
 
+        {data?.verification && data.verification.count > 0 && (
+          <Link
+            href={`/verifier/${data.verification.token}`}
+            className="press mt-4 flex items-center justify-between gap-4 rounded-[18px] border border-[var(--amber)] bg-[#fff8ec] px-5 py-4"
+          >
+            <span>
+              <span className="block text-[17px] font-extrabold text-[var(--ink)]">{data.prefs.politeness === "tu" ? "Loomina a besoin de toi" : "Loomina a besoin de vous"}</span>
+              <span className="mt-0.5 block text-[15px] font-medium text-[var(--ink-2)]">
+                {data.verification.count > 1 ? `${data.verification.count} noms` : "Un nom"} de {data.prefs.politeness === "tu" ? "ton" : "votre"} dernier appel à vérifier. Une minute.
+              </span>
+            </span>
+            <span className="shrink-0 text-[15px] font-bold text-[var(--amber-ink)]">Vérifier</span>
+          </Link>
+        )}
         {data?.welcome && <Onboarding ask={data.welcome} prefs={data.prefs} firstName={data.firstName} onDone={load} onUnauthorized={onUnauthorized} />}
         {data && replay && (
           <Onboarding ask={{ politeness: true, topics: true }} prefs={data.prefs} firstName={data.firstName} preview onDone={() => setReplay(false)} onUnauthorized={onUnauthorized} />
