@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 import { EXTRA_COPY, OFFER } from '@/config/offer';
 import { stripe } from '@/lib/stripe';
+import { invoiceCreation } from '@/lib/loomina/invoice';
 
 /**
  * Les exemplaires en plus du livre de l'auteur (Solal, 24/11/2026).
@@ -79,6 +80,8 @@ export async function createExtraCopiesCheckout(params: {
         line_items: [extraCopiesLineItem(params.copies)],
         allow_promotion_codes: true,
         customer_email: params.email,
+        // Une vraie facture Stripe, envoyée après paiement (lib/loomina/invoice.ts).
+        invoice_creation: invoiceCreation('exemplaires'),
         expires_at: Math.floor(Date.now() / 1000) + 2 * 60 * 60,
         // Pas de metadata.email : ce n'est pas une commande de livre, aucune relance de panier.
         metadata: {
