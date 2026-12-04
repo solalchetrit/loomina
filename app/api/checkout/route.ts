@@ -7,6 +7,7 @@ import { normalizeCallMinutes } from "@/lib/loomina/call-length";
 import { isTestAuthorPhone } from "@/lib/loomina/test-author";
 import { isTestFamilyPhone } from "@/lib/loomina/test-family";
 import { encodeFamilyForStripe } from "@/lib/loomina/giver";
+import { invoiceCreation } from "@/lib/loomina/invoice";
 
 export async function POST(request: NextRequest) {
     // Vitrine jusqu'au lancement : aucune nouvelle commande avant LAUNCH.opensAt.
@@ -86,6 +87,8 @@ export async function POST(request: NextRequest) {
             // Permet les codes promo (dont un code 100 % réservé aux tests du parcours complet)
             allow_promotion_codes: true,
             customer_email: email, // Pré-remplit l'email dans Stripe
+            // Une vraie facture Stripe, envoyée au client après paiement (lib/loomina/invoice.ts).
+            invoice_creation: invoiceCreation("livre"),
             metadata: {
                 firstName,
                 lastName,
