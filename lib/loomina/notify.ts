@@ -17,6 +17,7 @@
  */
 
 import { sendSms } from './sms';
+import { isMutedRecipient } from './muted';
 import { SITE } from '../../config/site';
 import { familyAudience } from './giver';
 import { MEMO_AGES } from './memo';
@@ -101,7 +102,14 @@ export async function sendEmail(params: {
     html?: string;
     /** En-têtes en plus (List-Unsubscribe des relances). */
     headers?: Record<string, string>;
+    /** Message à l'équipe (alerte, récap) : part même vers un compte « sans messages ». */
+    team?: boolean;
 }): Promise<boolean> {
+    // Compte « sans messages » (lib/loomina/muted.ts) : rien ne part vers lui, sauf ce qui est pour l'équipe.
+    if (!params.team && (await isMutedRecipient(params.to))) {
+        console.log(`[mail] compte sans messages : e-mail « ${params.subject} » non envoyé`);
+        return false;
+    }
     const smtp = smtpConfig();
     if (!smtp) {
         console.warn(`[mail] SMTP_PASS manquante : e-mail « ${params.subject} » non envoyé`);
@@ -160,9 +168,9 @@ export async function sendEmail(params: {
 export async function alertTeam(alert: { subject: string; text: string; sms?: string; replyTo?: string }): Promise<void> {
     const team = teamContacts();
     const jobs: Promise<unknown>[] = [
-        sendEmail({ to: team.email, subject: `[Loomina] ${alert.subject}`, text: `${alert.text}\n\nVoir dans l'admin : ${SITE.url}/admin`, replyTo: alert.replyTo }),
+        sendEmail({ to: team.email, subject: `[Loomina] ${alert.subject}`, text: `${alert.text}\n\nVoir dans l'admin : ${SITE.url}/admin`, replyTo: alert.replyTo, team: true }),
     ];
-    if (team.phone) jobs.push(sendSms(team.phone, `Loomina admin — ${alert.sms ?? alert.subject}`));
+    if (team.phone) jobs.push(sendSms(team.phone, `Loomina admin — ${alert.sms ?? alert.subject}`, { team: true }));
     else console.warn('[alerte] LOOMINA_ALERT_PHONE manquante : pas de SMS à l’équipe');
     await Promise.allSettled(jobs);
 }
