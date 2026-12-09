@@ -145,7 +145,11 @@ Ce récit est souvent le premier texte que la personne lit d'elle : il doit donn
 - Fais-en une vraie scène qui se lit d'une traite : le décor, les personnes, le moment lui-même dans l'ordre où il s'est passé, ce qui a suivi, ce que le narrateur en garde.
 - Utilise tout ce que le narrateur a confirmé, y compris en répondant « oui », « non » ou un seul mot à une question de Loumina (« Dans un appartement. » répond à « un appartement ou une maison ? »).
 - Si, à la fin, le narrateur dit quelle image il garde (même par « celui que je t'ai raconté »), termine le récit là-dessus, avec ses mots.
-- Garde ses expressions et sa manière de parler : elles font la voix du récit.
+- Garde ses expressions qui ont du caractère (une image, un mot de famille, une tournure à lui), mais passe de l'oral à l'écrit : enlève les tics et les répétitions de l'oral (« un petit peu », « trop », « voilà », un même fait dit deux fois). Une idée n'apparaît qu'une fois dans le récit (démo de Jean-Charles, 08/12/2026 : « il reniflait un petit peu partout. Il était curieux, il reniflait partout »).
+- Une réponse « non » ou « rien de particulier » ne fait pas une phrase : n'écris jamais ce qui ne s'est pas passé (« Léa n'a rien dit de particulier »).
+- Si le narrateur raconte une autre période que celle proposée (un souvenir d'adulte après « où avez-vous grandi ? »), écris le souvenir qu'il a raconté, à sa vraie époque. Ne colle jamais deux époques ensemble (« J'ai grandi à Rouen. À cette époque, j'habitais avec ma compagne »).
+- Un mot de complicité (« monsieur » pour un animal) doit rester clair : précise de qui il s'agit si le lecteur peut se tromper.
+- Le titre (chapter_title) : trois à six mots simples qui disent le souvenir, comme un titre de chapitre (« L'arrivée du chat », « Les dimanches à Sidi-Ferruch »). Jamais un mot sorti de son contexte.
 - Un détail isolé qui casse la scène (un plat cité en une phrase) va à la fin, en une phrase, ou n'entre pas.
 
 Ajoute deux champs à l'objet JSON :

@@ -111,12 +111,26 @@ export const PATIENCE_MAX_MS = 1200;
 // reprenait la parole dès une petite pause au milieu d'une idée (« En fait,
 // si tu veux, c'était à ce moment-là. » puis la suite). Une phrase pas
 // finie attend 2,6 s, une phrase très courte (8 mots au plus) 1,9 s.
-export function holdFor(text: string): number {
+export function holdFor(text: string, demo = false): number {
     if (/\?\s*$/.test(text)) return 0;
-    if (looksUnfinished(text)) return UNFINISHED_DELAY_MS;
-    if (words(text) <= 8) return SHORT_DELAY_MS;
-    return REPLY_DELAY_MS;
+    if (looksUnfinished(text)) return demo ? DEMO_UNFINISHED_DELAY_MS : UNFINISHED_DELAY_MS;
+    if (words(text) <= 8) return demo ? DEMO_SHORT_DELAY_MS : SHORT_DELAY_MS;
+    return demo ? DEMO_REPLY_DELAY_MS : REPLY_DELAY_MS;
 }
+
+/**
+ * Démo de Jean-Charles (08/12/2026) : avec les attentes des auteurs (faites
+ * pour Patricia, qui marque de longues pauses), Loomina répondait en 2,9 s
+ * en moyenne, jusqu'à 3,8 s, et la personne a dit « Allô ? ». Quelqu'un qui
+ * découvre Loomina doit avoir une conversation vive : attentes plus courtes
+ * en démo. La patience qui grandit à chaque coupure s'applique toujours.
+ */
+const DEMO_REPLY_DELAY_MS = Number(process.env.VOICE_DEMO_REPLY_DELAY_MS ?? 1000);
+const DEMO_SHORT_DELAY_MS = Number(process.env.VOICE_DEMO_SHORT_DELAY_MS ?? 1400);
+const DEMO_UNFINISHED_DELAY_MS = Number(process.env.VOICE_DEMO_UNFINISHED_DELAY_MS ?? 2200);
+
+/** Loomina a déjà annoncé la fin de la démo (« bientôt au bout de nos cinq minutes »). */
+const END_ANNOUNCE = /(?:bientôt|presque)\s+(?:au bout|à la fin)|bout de nos cinq minutes/i;
 
 /**
  * Durée estimée de la voix pour un texte. La voix (ElevenLabs, vitesse 0,92)
@@ -283,7 +297,7 @@ export class CallSession {
         }
         this.cancelPendingReply();
         this.heardAt = Date.now();
-        const hold = holdFor(clean);
+        const hold = holdFor(clean, this.plan.demo === true);
         void this.generate(this.heardAt + (hold ? hold + this.patienceMs : 0));
     }
 
@@ -584,6 +598,7 @@ export class CallSession {
         if (!this.endRequested && GOODBYE.test(spoken)) this.closingSaid = true;
 
         if (this.endRequested) {
+            if (this.silenceTimer) clearTimeout(this.silenceTimer);
             // Laisser la voix finir la phrase d'au revoir avant de couper.
             const ms = Math.min(90_000, speechMs(spoken));
             if (!this.farewellSaid) this.endTimer = setTimeout(() => void this.end('assistant-ended-call'), ms);
@@ -608,7 +623,8 @@ export class CallSession {
         // Le modèle ne voit pas l'heure. La note va en dernier : le début de
         // la conversation reste identique d'une réplique à l'autre (cache).
         if (this.plan.demo) {
-            messages.push({ role: 'system', content: demoTimeNote((Date.now() - this.startedAt.getTime()) / 1000) });
+            const announced = this.turns.some((t) => t.role === 'bot' && t !== this.turns[0] && END_ANNOUNCE.test(t.message));
+            messages.push({ role: 'system', content: demoTimeNote((Date.now() - this.startedAt.getTime()) / 1000, announced) });
         } else if (this.plan.targetMinutes) {
             const elapsed = (Date.now() - this.startedAt.getTime()) / 1000;
             messages.push({ role: 'system', content: timeNote(elapsed, this.plan.targetMinutes) });
@@ -645,6 +661,10 @@ export class CallSession {
 
     private async onSilence(): Promise<void> {
         if (this.finished) return;
+        // Démo de Jean-Charles (08/12/2026) : « Je suis toujours là. Prenez
+        // votre temps. » dit APRÈS l'au revoir. Le minuteur de silence armé
+        // pendant sa dernière phrase tombait au milieu de la longue clôture.
+        if (this.endRequested || this.closingSaid) return;
         if (!this.silenceNudged) {
             this.silenceNudged = true;
             const nudge = this.plan.metadata.politeness === 'tu' ? 'Je suis toujours là. Prends ton temps.' : 'Je suis toujours là. Prenez votre temps.';
