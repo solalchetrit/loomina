@@ -732,13 +732,18 @@ test('lien de connexion directe : court, lié au numéro, refusé s’il est mod
 test('laisser finir : attendre plus longtemps une phrase pas finie', async () => {
     for (const k of ['PUBLIC_URL', 'NEXT_BASE_URL', 'VAPI_WEBHOOK_SECRET', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'OPENAI_API_KEY']) process.env[k] ||= 'test';
     const sessionModule = '../../voice/src/session.ts';
-    const { holdFor } = (await import(sessionModule)) as { holdFor: (t: string) => number };
+    const { holdFor } = (await import(sessionModule)) as { holdFor: (t: string, demo?: boolean) => number };
     assert.equal(holdFor('Ça va, et toi ?'), 0);
     assert.equal(holdFor('Donc, j\'étais plutôt dans ma'), 3400);
     assert.equal(holdFor('Qui est'), 3400);
     assert.equal(holdFor('Je vais te dire, il y avait mon oncle et'), 3400);
     assert.equal(holdFor('On regardait des vidéos.'), 2800);
     assert.equal(holdFor('Il y avait mon oncle, ma mère, ma grand-mère, Sam et moi.'), 2000);
+    // Démo (08/12/2026) : attentes plus courtes pour une conversation vive.
+    assert.equal(holdFor('Il y avait mon oncle, ma mère, ma grand-mère, Sam et moi.', true), 1000);
+    assert.equal(holdFor('On regardait des vidéos.', true), 1400);
+    assert.equal(holdFor('Qui est', true), 2200);
+    assert.equal(holdFor('Ça va, et toi ?', true), 0);
 });
 
 test('ton d’écriture : « Naturel » devient le défaut, chaque ton est expliqué', async () => {

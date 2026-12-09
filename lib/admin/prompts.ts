@@ -155,7 +155,7 @@ export function aiCatalog(): Ai[] {
                 { title: 'Prompt de la démonstration', text: promptText('demo', DEMO_SYSTEM) },
                 { title: 'Première phrase (portable, puis fixe ou numéro masqué)', text: `${demoFirstMessage(true)}\n\n---\n\n${demoFirstMessage(false)}` },
                 { title: 'Ajouté selon le numéro (portable, puis fixe)', text: `${demoNumberBlock(true)}\n\n---\n\n${demoNumberBlock(false)}` },
-                { title: 'Note de temps ajoutée à chaque réplique (à 2, 4 et 5 min)', text: [120, 240, 300].map(demoTimeNote).join('\n\n---\n\n') },
+                { title: 'Note de temps ajoutée à chaque réplique (à 2, 4 et 5 min)', text: [120, 240, 300].map((s) => demoTimeNote(s)).join('\n\n---\n\n') },
             ],
         },
         {
