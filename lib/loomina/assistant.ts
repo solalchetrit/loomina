@@ -320,7 +320,10 @@ export function phaseCheck(project: Project, vars: Record<string, string>): { as
         ? `Je crois qu'on a fait un beau tour de ${tu ? 'ta' : 'votre'} vie. ${tu ? 'Tu veux' : 'Vous voulez'} encore ajouter quelque chose, ou on considère que le livre est complet ?`
         : // Pas de « on a fait le tour » avant la fin (Patricia, 01/12/2026 : « Je crois
           // qu'on a bien fait le tour des grandes lignes de ta vie » sonnait comme un livre fini).
-          `On a maintenant une bonne base sur ${here}, et ce n'est que le début du livre. ${tu ? 'Tu veux' : 'Vous voulez'} y ajouter quelque chose, ou on passe à ${spokenPhase((phase + 1) as Phase, tu)} ?`;
+          // Les deux choix d'abord, la suite en premier (Patricia, 15/12/2026 : Loomina coupait
+          // la question à « Tu veux y ajouter quelque chose ? », elle disait « oui » et restait
+          // six appels sur la même étape).
+          `On a maintenant une bonne base sur ${here}, et ce n'est que le début du livre. On passe à ${spokenPhase((phase + 1) as Phase, tu)}, ou ${tu ? 'tu préfères' : 'vous préférez'} d'abord ajouter quelque chose ?`;
     // Demande de Solal (17/11/2026) : Loomina marque la fin de la partie en
     // rappelant ce qui a été raconté, avant de demander s'il manque quelque chose.
     const told = PHASE_AXES[phase].map((a) => `- ${a.label}`).join('\n');
@@ -328,6 +331,7 @@ export function phaseCheck(project: Project, vars: Record<string, string>): { as
         '# FAIRE LE POINT AVANT DE PASSER À LA SUITE',
         `${name} a raconté tout ce qu'on attendait sur ${here}. La question de OÙ REPRENDRE est celle-ci, à poser avec tes mots juste après la réponse à ta salutation, avant toute autre question : « ${ask} »`,
         `- Marque d'abord la fin de cette partie : avant la question, rappelle en une phrase trois ou quatre choses précises que ${name} a racontées sur ${here}, tirées de la MÉMOIRE et dites avec ses mots (un lieu, une personne, un moment), jamais comme une liste de thèmes. Puis demande si ${name} veut ajouter des détails là-dessus, ou parler d'autre chose qui manque à ${here}. C'est la seule réplique où tu peux dépasser 30 mots. Pour mémoire, cette partie couvrait :\n${told}`,
+        `- Pose cette question EN ENTIER, avec ses deux choix : ne la coupe jamais après le premier. Si ${name} répond seulement « oui » ou « d'accord », redemande en une phrase courte lequel des deux : « On passe à ${spokenPhase((phase + 1) as Phase, tu)} ? »`,
         `- Si ${name} veut ajouter quelque chose : écoute, creuse comme d'habitude, et reste sur ${here} pour cet appel.`,
         final
             ? `- Si ${name} dit que le livre est complet : c'est la fin de l'aventure, marque-la. Remercie chaleureusement, puis dis clairement, en deux ou trois phrases courtes : que son livre est terminé ; que l'équipe le relit et le met en page ; que sa première version complète lui sera envoyée d'ici une semaine, par e-mail, et qu'elle sera aussi à lire sur le site, dans son espace ; qu'un message vient de lui être envoyé pour le lui rappeler. Ajoute qu'un appel reste possible pour un souvenir oublié. Dis au revoir, puis termine l'appel. C'est la seule autre réplique où tu peux dépasser 30 mots.`

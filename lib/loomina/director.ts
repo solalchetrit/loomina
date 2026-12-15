@@ -253,9 +253,9 @@ Laisse null ce qu'il n'a pas exprimé dans cet appel. Ne déduis rien : un proch
 
 # LE POINT SUR LA PHASE (\`phase_answer\`)
 Quand tous les sujets sont couverts, l'assistant demande au narrateur, au début de l'appel, s'il veut ajouter quelque chose ou passer à la suite (pour la phase 4 : si le livre est complet). On te dit plus bas si cette question devait être posée dans cet appel.
-- "advance" : la question a été posée et le narrateur a choisi de passer à la suite (ou a dit qu'il n'avait rien à ajouter).
-- "stay" : la question a été posée et le narrateur a voulu ajouter quelque chose, ou a continué sur la phase en cours.
-- "none" : la question ne devait pas être posée, n'a pas été posée, ou n'a pas reçu de réponse claire.
+- "advance" : la question a été posée et le narrateur a choisi de passer à la suite, ou a dit qu'il n'avait rien à ajouter, ou a enchaîné de lui-même sur la période suivante ou une période plus tardive de sa vie.
+- "stay" : la question a été posée et le narrateur a dit clairement vouloir ajouter quelque chose sur la période en cours, ET il l'a fait dans cet appel.
+- "none" : la question ne devait pas être posée, n'a pas été posée, ou n'a pas reçu de réponse claire. Un simple « oui » à une question qui proposait deux choix n'est pas une réponse claire : juge alors sur ce qu'il a raconté ensuite (règles ci-dessus).
 N'écris jamais toi-même cette question dans \`next_question\` : c'est le code qui la fait poser. \`next_question\` reste une question de souvenir.
 Si la réponse est "advance", \`next_question\` ouvre la phase suivante${isFinalPhase(phase) ? ' (ici, le livre est complet : une question ouverte et douce suffit)' : ` : ${PHASE_GOALS[(phase + 1) as Phase]}`}
 
