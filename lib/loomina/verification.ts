@@ -316,6 +316,20 @@ export async function openVerifications(projectId: string): Promise<Verification
     return (data ?? []) as VerificationRow[];
 }
 
+/**
+ * Les formes sous lesquelles un nom mal entendu peut se trouver dans les
+ * récits : le nom entier, et chacun de ses mots propres (4 lettres ou plus)
+ * que la correction change. « Jenny Blum » → « Jamie Blum » : Jenny Blum, Jenny.
+ */
+export function nameVariants(from: string, to: string): string[] {
+    const kept = new Set(to.toLowerCase().split(/[\s'’-]+/));
+    const words = from
+        .split(/[\s,]+/)
+        .map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+        .filter((w) => w.length >= 4 && /^\p{Lu}/u.test(w) && !kept.has(w.toLowerCase()));
+    return [...new Set([from, ...words])];
+}
+
 /** Échappe un texte pour le remplacer à l'intérieur d'une chaîne JSON. */
 function jsonInner(text: string): string {
     return JSON.stringify(text).slice(1, -1);
@@ -368,20 +382,31 @@ export async function answerVerification(token: string, answers: CheckAnswer[]):
         .eq('project_id', main.project_id)
         .neq('status', 'archived');
     for (const fix of fixes) {
-        const text = `Erreur d'écoute confirmée par l'auteur : « ${fix.from} » s'écrit en réalité « ${fix.to} ». Remplace-le partout où il apparaît, sans rien changer d'autre.`;
-        const touched = (chapters ?? []).filter((c) => String(c.content_markdown ?? '').toLowerCase().includes(fix.from.toLowerCase()));
+        // Le même nom est souvent écrit autrement dans les récits des autres appels
+        // (Patricia, 15/12/2026 : « Jenny Blum » corrigé en « Jamie Blum », mais deux
+        // récits plus anciens disaient « Jenny » et « Jenny Blôme », restés faux).
+        const variants = nameVariants(fix.from, fix.to);
+        const text = `Erreur d'écoute confirmée par l'auteur : « ${fix.from} » s'écrit en réalité « ${fix.to} ». Remplace-le partout où il apparaît, y compris quand le même nom est écrit autrement pour la même personne ou la même chose (${variants.map((v) => `« ${v} »`).join(', ')}, une graphie voisine), sans rien changer d'autre.`;
+        const touched = (chapters ?? []).filter((c) => {
+            const content = String(c.content_markdown ?? '').toLowerCase();
+            return variants.some((v) => content.includes(v.toLowerCase()));
+        });
         for (const c of touched) await queueCorrection(main.project_id, Number(c.chapter_number), text, { quiet: true });
     }
 
     // La mémoire des appels suivants : le nom corrigé partout, et la correction notée.
     if (fixes.length) {
-        const { data: project } = await db().from('projects').select('context').eq('id', main.project_id).single();
+        const { data: project } = await db().from('projects').select('context, project_metadata').eq('id', main.project_id).single();
         let raw = JSON.stringify(project?.context ?? {});
         for (const fix of fixes) raw = raw.split(jsonInner(fix.from)).join(jsonInner(fix.to));
         const context = normalizeContext(JSON.parse(raw));
         const notes = fixes.map((f) => `Nom vérifié par l'auteur : « ${f.to} » (et non « ${f.from} »).`);
         const next = normalizeContext({ ...context, author_corrections: [...(context.author_corrections ?? []), ...notes] });
-        await db().from('projects').update({ context: next }).eq('id', main.project_id);
+        // Les scènes racontées, les sujets et la prochaine question gardaient l'ancien nom,
+        // et la voix le répétait à l'appel suivant.
+        let meta = JSON.stringify(project?.project_metadata ?? {});
+        for (const fix of fixes) meta = meta.split(jsonInner(fix.from)).join(jsonInner(fix.to));
+        await db().from('projects').update({ context: next, project_metadata: JSON.parse(meta) }).eq('id', main.project_id);
     }
 
     const now = new Date().toISOString();

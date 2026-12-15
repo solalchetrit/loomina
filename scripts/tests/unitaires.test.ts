@@ -26,7 +26,8 @@ import {
     axisDepth,
 } from '../../lib/loomina/phase-plan';
 import type { PhaseState, Topic, ToldScene } from '../../lib/loomina/phase-plan';
-import { applyPolish, applyFidelity, stripSpellings, chapterSignature, renderBook } from '../../lib/loomina/book';
+import { applyPolish, applyFidelity, stripSpellings, chapterSignature, renderBook, bookPart, orderByParts, BOOK_PARTS } from '../../lib/loomina/book';
+import { nameVariants } from '../../lib/loomina/verification';
 import { bookTitle } from '../../lib/loomina/book-print';
 import { toPhase } from '../../lib/loomina/phases';
 import { remainingSuggestions, normalizeContext } from '../../lib/loomina/context';
@@ -102,13 +103,76 @@ test('un sujet finalement raconté n\'est plus sans objet', () => {
     assert.deepEqual(s.state.covered, ['couple']);
 });
 
-test('un sujet propre encore ouvert empêche de proposer la suite', () => {
+test('un sujet propre encore ouvert retarde la question, sans compter dans le pourcentage', () => {
     const topics: Topic[] = [{ id: 1, phase: 3, label: 'La crêperie', status: 'open' }];
     const s = stepPhase(empty(3), { covered: all(3) }, 'none', topics);
     assert.equal(s.state.check, null);
-    assert.equal(s.progress, 90); // 9 sujets sur 10
+    assert.equal(s.progress, 100); // les sujets de base sont tous couverts (15/12/2026)
     const done = stepPhase(empty(3), { covered: all(3) }, 'none', [{ ...topics[0], status: 'done' }]);
     assert.equal(done.state.check, 'to_ask');
+});
+
+test('Patricia (15/12/2026) : « Faire connaissance » couvert, on passe aux racines sans question', () => {
+    const s = stepPhase(empty(1), { covered: all(1) }, 'none');
+    assert.equal(s.nextPhase, 2);
+    assert.equal(s.state.phase, 2);
+});
+
+test('Patricia : ce qui est déjà raconté sur la période suivante compte en y arrivant', () => {
+    const told: ToldScene[] = [1, 2, 3].map((n) => ({ axis: 'maison', what: `La maison ${n}` }));
+    const s = stepPhase(empty(1), { covered: all(1) }, 'none', [], told);
+    assert.deepEqual(s.state.covered, ['maison']);
+    assert.ok(s.progress > 0);
+});
+
+test('Patricia : « oui, j\'ajoute » à chaque fois ne bloque plus l\'étape au-delà de trois appels', () => {
+    const st = stepPhase(empty(2), { covered: all(2) }, 'none').state; // tout est couvert : question à poser
+    assert.equal(st.check, 'to_ask');
+    let s = stepPhase(st, {}, 'stay'); // 1er appel après : elle ajoute
+    assert.equal(s.nextPhase, 2);
+    s = stepPhase(s.state, {}, 'none'); // 2e
+    assert.equal(s.nextPhase, 2);
+    assert.equal(s.state.check, 'to_ask');
+    s = stepPhase(s.state, {}, 'stay'); // 3e : on passe à la suite
+    assert.equal(s.nextPhase, 3);
+});
+
+test('la dernière étape ne se termine jamais sans l\'accord de la personne', () => {
+    let s = stepPhase(empty(4), { covered: all(4) }, 'none');
+    for (let i = 0; i < 6; i++) s = stepPhase(s.state, {}, 'stay');
+    assert.equal(s.completed, false);
+    assert.equal(s.nextPhase, 4);
+});
+
+test('sujets propres ouverts : la question attend deux appels au plus', () => {
+    const topics: Topic[] = [{ id: 1, phase: 3, label: 'La crêperie', status: 'open' }];
+    let s = stepPhase(empty(3), { covered: all(3) }, 'none', topics);
+    assert.equal(s.state.check, null);
+    s = stepPhase(s.state, {}, 'none', topics);
+    assert.equal(s.state.check, null);
+    s = stepPhase(s.state, {}, 'none', topics);
+    assert.equal(s.state.check, 'to_ask');
+    assert.equal(readPhaseState({ phase_state: s.state }, 3).rounds, 2);
+});
+
+test('livre : quatre grandes parties fixes, dans l\'ordre de la vie', () => {
+    assert.equal(BOOK_PARTS.length, 4);
+    assert.equal(bookPart('adulte')?.title, "La vie d'adulte");
+    assert.equal(bookPart("L'enfance et la jeunesse")?.key, 'jeunesse');
+    assert.equal(bookPart('Londres'), null);
+    const ordered = orderByParts([
+        { title: 'Simon', part: "La vie d'adulte" },
+        { title: 'Alger', part: "L'enfance et la jeunesse" },
+        { title: 'Miami', part: "La vie d'adulte" },
+        { title: 'Grands-parents', part: 'Les racines' },
+    ]);
+    assert.deepEqual(ordered.map((c) => c.title), ['Grands-parents', 'Alger', 'Simon', 'Miami']);
+});
+
+test('relecture des noms : les autres graphies du même nom sont aussi corrigées', () => {
+    assert.deepEqual(nameVariants('Jenny Blum', 'Jamie Blum'), ['Jenny Blum', 'Jenny']);
+    assert.deepEqual(nameVariants('Béni Bloc', 'Benny Bloch'), ['Béni Bloc', 'Béni', 'Bloc']);
+    assert.deepEqual(nameVariants('Johanna', 'Joanna'), ['Johanna']);
 });
 
 test('un sujet évoqué en phase 1 est gardé pour la phase 3', () => {
@@ -188,7 +252,7 @@ test('voix : le point sur la phase remplace la question d\'ouverture', () => {
     assert.ok(!normal.includes('FAIRE LE POINT'));
     const check = prompt(project({ project_metadata: { phase_state: { phase: 2, covered: all(2), skipped: [], check: 'to_ask' } } }));
     assert.ok(check.includes('FAIRE LE POINT'));
-    assert.ok(check.includes("on passe à votre vie d'adulte"));
+    assert.ok(check.includes("On passe à votre vie d'adulte"));
     assert.ok(!check.includes('Racontez-moi votre école.'));
 });
 

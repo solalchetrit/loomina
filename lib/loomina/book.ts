@@ -66,7 +66,39 @@ export interface Source {
  * recette n'est jamais reprise telle quelle : quand les consignes
  * d'écriture changent, tout le livre est réécrit une fois.
  */
-export const RECIPE = 3;
+export const RECIPE = 4;
+
+/**
+ * Les quatre grandes parties du livre, toujours les mêmes et dans cet ordre
+ * (Solal, 15/12/2026 : « il faut que ça soit écrit grand thème par grand
+ * thème, donc composé de 4 thèmes, pour pas que ça embrouille l'IA qui
+ * écrit »). Avant, le modèle inventait 2 à 6 parties à chaque composition.
+ * Le plan range chaque chapitre dans une de ces parties ; le code les met
+ * dans l'ordre. Une partie sans matière n'apparaît pas.
+ */
+export const BOOK_PARTS = [
+    { key: 'racines', title: 'Les racines', what: "l'histoire de la famille avant la naissance de la personne : d'où vient la famille, les grands-parents, les parents avant elle (leurs origines, leur rencontre, leur vie)" },
+    { key: 'jeunesse', title: "L'enfance et la jeunesse", what: "de la naissance jusqu'au moment où la personne quitte la maison de ses parents ou commence sa vie d'adulte : la maison, les proches, l'école, les jeux, l'adolescence" },
+    { key: 'adulte', title: "La vie d'adulte", what: "à partir de là : le travail, les amours, le couple, les enfants, les lieux de vie, les amitiés, les voyages, les épreuves, jusqu'à aujourd'hui, y compris les scènes vécues avec les petits-enfants" },
+    { key: 'transmettre', title: 'Transmettre', what: "le regard de la personne sur sa vie : ce qu'elle en a appris, ses valeurs, le monde qui a changé, ses messages à ses proches, sa vie aujourd'hui et ses envies. Seulement ce qu'elle a vraiment dit sur ces sujets, jamais une scène racontée" },
+] as const;
+export type BookPartKey = (typeof BOOK_PARTS)[number]['key'];
+
+/** La partie du livre d'après la clé (ou le titre) donnée par le modèle ; null si inconnue. */
+export function bookPart(value: unknown): (typeof BOOK_PARTS)[number] | null {
+    if (typeof value !== 'string') return null;
+    const v = normKey(value);
+    return BOOK_PARTS.find((p) => p.key === v || normKey(p.title) === v) ?? null;
+}
+
+/** Range les chapitres du plan par grande partie, sans changer l'ordre à l'intérieur d'une partie. */
+export function orderByParts<T extends { part: string }>(chapters: T[]): T[] {
+    const rank = (c: T) => {
+        const i = BOOK_PARTS.findIndex((p) => p.title === c.part);
+        return i < 0 ? BOOK_PARTS.length : i;
+    };
+    return chapters.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
+}
 
 /** Les pièces du livre, autour des chapitres. Toutes facultatives sauf le titre. */
 export interface BookPieces {
@@ -84,7 +116,7 @@ export interface BookPieces {
 
 export interface PlannedChapter {
     title: string;
-    /** Partie du livre (« L'enfance à Saint-Flour », « Les années d'école »…). */
+    /** Titre de la grande partie du livre (BOOK_PARTS : « Les racines », « L'enfance et la jeunesse »…). */
     part: string;
     /** Ce que raconte le chapitre, en une ou deux phrases. */
     summary: string;
@@ -205,7 +237,9 @@ Ton travail : décider du plan du livre. Tu n'écris pas le livre.
 - Taille : un chapitre du livre fait de 700 à 2 000 mots. Compte environ un chapitre pour 1 000 mots de récits, redites déduites : 6 000 mots de récits donnent 5 ou 6 chapitres, pas 13. Pas de chapitre pour une seule petite scène : rattache-la à un chapitre voisin.
 - Pas de chapitre « bilan » qui reprend ce que les autres racontent : les réflexions et les valeurs ne forment un chapitre que si la personne en a vraiment parlé, et il ne redit alors aucune scène.
 - Avant de répondre, relis ton plan : si une scène, une personne ou un lieu apparaît dans les scènes de deux chapitres, garde-le dans un seul.
-- Regroupe les chapitres en 2 à 6 parties, aux titres concrets tirés des récits (un lieu, une époque).
+- Le livre a QUATRE grandes parties, toujours les mêmes, dans cet ordre. Chaque chapitre appartient à une seule partie (clé \`part\`) :
+${BOOK_PARTS.map((p) => `  - "${p.key}" (« ${p.title} ») : ${p.what}.`).join('\n')}
+  Range chaque scène dans la partie de la période qu'elle raconte, pas dans celle de l'appel où elle a été dite. Une partie sans matière n'a aucun chapitre. Les chapitres d'une partie se suivent dans l'ordre de la vie ; un chapitre ne mélange jamais deux parties.
 - Titres de chapitres : 3 à 8 mots, évocateurs, sans numéro, tous différents.
 - Si la personne a demandé à éviter des sujets (liste fournie), aucune scène ne porte sur eux, et le plan ne dit jamais qu'ils sont évités.
 - N'ajoute aucun fait qui ne figure pas dans les récits. Les titres de parties et de chapitres ne nomment que des lieux, des personnes et des choses présents dans les récits.
@@ -221,7 +255,7 @@ Le livre a déjà été composé, et son auteur l'a peut-être lu : il ne doit p
 
 # FORMAT
 Réponds UNIQUEMENT en JSON :
-{ "chapters": [ { "title": "", "part": "", "summary": "ce que raconte le chapitre, une ou deux phrases", "scenes": [ { "what": "la scène ou le fait, en une phrase précise", "sources": [1, 4] } ] } ] }`;
+{ "chapters": [ { "title": "", "part": "racines | jeunesse | adulte | transmettre", "summary": "ce que raconte le chapitre, une ou deux phrases", "scenes": [ { "what": "la scène ou le fait, en une phrase précise", "sources": [1, 4] } ] } ] }`;
 
 export const WRITE_SYSTEM = `Tu es l'écrivain d'une autobiographie. Tu écris UN chapitre du livre. L'éditeur t'a donné le plan du chapitre : les scènes à raconter et les récits où elles se trouvent. Pour chaque récit, tu as aussi, quand elles existent, les PAROLES D'ORIGINE : la transcription de l'entretien téléphonique dont ce récit a été tiré.
 
@@ -329,15 +363,17 @@ export async function planBook(
             })
             .filter((s): s is { what: string; sources: number[] } => s !== null);
         if (!title || !scenes.length) continue;
+        // Partie inconnue : celle du chapitre d'avant (le plan suit l'ordre de la vie), sinon l'enfance.
+        const part = bookPart(c.part)?.title ?? out[out.length - 1]?.part ?? BOOK_PARTS[1].title;
         out.push({
             title,
-            part: typeof c.part === 'string' && c.part.trim() ? c.part.trim().slice(0, 80) : 'Mon histoire',
+            part,
             summary: typeof c.summary === 'string' ? c.summary.trim().slice(0, 500) : '',
             scenes,
         });
     }
     if (!out.length) throw new Error('Livre : le plan est vide');
-    return out;
+    return orderByParts(out);
 }
 
 /** Second temps : un chapitre du livre, écrit à partir des seuls récits concernés. */

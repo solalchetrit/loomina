@@ -265,6 +265,11 @@ export interface PhaseState {
      *            repose pas la question à l'appel d'après.
      */
     check: 'to_ask' | 'wait' | null;
+    /**
+     * Appels passés depuis que tous les sujets de base de la phase sont
+     * couverts. Au-delà de MAX_EXTRA_CALLS, on passe à la suite (voir stepPhase).
+     */
+    rounds?: number;
 }
 
 export type PhaseAnswer = 'advance' | 'stay' | 'none';
@@ -278,11 +283,13 @@ const validKeys = (phase: Phase, keys: unknown): string[] => {
 export function readPhaseState(metadata: Record<string, unknown> | null | undefined, phase: Phase): PhaseState {
     const raw = (metadata?.phase_state ?? null) as Record<string, unknown> | null;
     if (!raw || !isPhase(raw.phase) || raw.phase !== phase) return { phase, covered: [], skipped: [], check: null };
+    const rounds = Number(raw.rounds);
     return {
         phase,
         covered: validKeys(phase, raw.covered),
         skipped: validKeys(phase, raw.skipped),
         check: raw.check === 'to_ask' || raw.check === 'wait' ? raw.check : null,
+        ...(Number.isInteger(rounds) && rounds > 0 ? { rounds } : {}),
     };
 }
 
@@ -366,27 +373,50 @@ export function untouchedAxes(state: PhaseState, told: ToldScene[]): Axis[] {
 export const openTopics = (topics: Topic[], phase: Phase): Topic[] => topics.filter((t) => t.phase === phase && t.status === 'open');
 
 /**
- * Part des sujets traités : sujets de base qui concernent la personne, plus
- * ses sujets propres. Avec les scènes racontées (`told`), un sujet entamé
- * compte pour sa part (une scène sur trois = un tiers) : l'avancement
- * affiché à l'auteur bouge à chaque appel, pas seulement quand un sujet
- * est bouclé.
+ * Part des sujets de base traités dans l'étape. Avec les scènes racontées
+ * (`told`), un sujet entamé compte pour sa part (une scène sur trois = un
+ * tiers) : l'avancement affiché à l'auteur bouge à chaque appel.
+ *
+ * Les sujets propres (`topics`) ne comptent plus dans le pourcentage depuis
+ * le 15/12/2026 : la liste se remplit vite (60 pour Patricia) et le
+ * Directeur ne coche pas toujours ce qui a été raconté (16 sujets « ouverts »
+ * sur 19 en enfance, la plupart déjà racontés). Mémo restait à 23 % sur une
+ * étape presque finie, puis sautait d'un coup à l'étape suivante. Ils restent
+ * des pistes pour la voix et retardent un peu la question (voir stepPhase).
  */
 export function coverage(phase: Phase, state: Pick<PhaseState, 'covered' | 'skipped'>, topics: Topic[] = [], told: ToldScene[] = []): number {
+    void topics;
     const skipped = new Set(validKeys(phase, state.skipped));
     const base = PHASE_AXES[phase].filter((a) => !skipped.has(a.key));
     const covered = new Set(validKeys(phase, state.covered));
-    const own = topics.filter((t) => t.phase === phase);
-    const total = base.length + own.length;
-    if (!total) return 100;
+    if (!base.length) return 100;
     const counts = countsScenes(phase) ? sceneCounts(told) : {};
     const part = (key: string) => (covered.has(key) ? 1 : Math.min(1, (counts[key] ?? 0) / axisDepth(key)));
-    const done = base.reduce((sum, a) => sum + part(a.key), 0) + own.filter((t) => t.status !== 'open').length;
-    const pct = Math.round((100 * done) / total);
+    const pct = Math.round((100 * base.reduce((sum, a) => sum + part(a.key), 0)) / base.length);
     // 100 % veut dire « tout est couvert » : jamais par arrondi.
-    const complete = base.every((a) => covered.has(a.key)) && own.every((t) => t.status !== 'open');
-    return complete ? 100 : Math.min(99, pct);
+    return base.every((a) => covered.has(a.key)) ? 100 : Math.min(99, pct);
 }
+
+/**
+ * Combien d'appels, une fois tous les sujets de base couverts, avant de
+ * passer à la suite même sans « oui, on passe à la suite » clair.
+ *
+ * Patricia, 29/11 → 15/12/2026 : sujets couverts dès le 29/11, puis six
+ * appels sans changer d'étape. Loomina ne posait que la moitié de la
+ * question (« Tu veux y ajouter quelque chose ? »), elle répondait « oui »,
+ * et le livre, qui ne s'écrit qu'à la fin d'une étape, n'a jamais été écrit.
+ * Solal (15/12) : « c'est pas normal ». La personne garde la main (elle peut
+ * dire « on passe à la suite » plus tôt), mais une étape ne dure plus
+ * indéfiniment.
+ *
+ *  - Sujets propres encore ouverts : ils retardent la question de 2 appels au plus.
+ *  - Au 3e appel après que tout est couvert, on passe à la suite à la fin de l'appel.
+ *  - La phase 1 (faire connaissance) n'est qu'un survol : on passe à la suite
+ *    dès que ses sujets sont couverts, sans poser de question.
+ *  - Jamais pour la phase 4 : la fin du livre se décide avec la personne.
+ */
+export const TOPICS_GRACE_CALLS = 2;
+export const MAX_EXTRA_CALLS = 3;
 
 export interface PhaseStep {
     /** État à enregistrer (celui de la phase suivante si on avance). */
@@ -413,25 +443,39 @@ export function stepPhase(
     const covered = [...new Set([...before.covered, ...validKeys(phase, now.covered)])];
     // Un sujet raconté n'est plus « sans objet », quoi qu'on ait cru avant.
     const skipped = [...new Set([...before.skipped, ...validKeys(phase, now.skipped)])].filter((k) => !covered.includes(k));
-    const complete =
-        PHASE_AXES[phase].every((a) => covered.includes(a.key) || skipped.includes(a.key)) && openTopics(topics, phase).length === 0;
+    const axesDone = PHASE_AXES[phase].every((a) => covered.includes(a.key) || skipped.includes(a.key));
+    const beforeDone = PHASE_AXES[phase].every((a) => before.covered.includes(a.key) || before.skipped.includes(a.key));
+    // Appels passés depuis que les sujets de base sont couverts (celui-ci compris, s'ils l'étaient déjà).
+    const rounds = axesDone ? (beforeDone ? (before.rounds ?? 0) + 1 : 0) : 0;
+    const topicsOpen = openTopics(topics, phase).length > 0;
+    const final = isFinalPhase(phase);
+
     const stay = (check: PhaseState['check']): PhaseStep => ({
-        state: { phase, covered, skipped, check },
+        state: { phase, covered, skipped, check, ...(rounds ? { rounds } : {}) },
         nextPhase: phase,
         progress: coverage(phase, { covered, skipped }, topics, told),
         completed: false,
     });
+    const advance = (): PhaseStep => {
+        const next = (phase + 1) as Phase;
+        // Ce que la personne a déjà raconté sur la période suivante compte tout de suite.
+        const state: PhaseState = { phase: next, covered: countsScenes(next) ? axesCoveredByScenes(next, told, []) : [], skipped: [], check: null };
+        return { state, nextPhase: next, progress: coverage(next, state, topics, told), completed: false };
+    };
 
-    if (before.check === 'to_ask') {
-        if (answer === 'advance') {
-            if (isFinalPhase(phase)) return { ...stay(null), completed: true };
-            const next = (phase + 1) as Phase;
-            const state: PhaseState = { phase: next, covered: [], skipped: [], check: null };
-            return { state, nextPhase: next, progress: coverage(next, state, topics, told), completed: false };
-        }
-        // « J'ai encore des choses à dire » : on reste, et on ne repose pas
-        // la question à l'appel d'après. Sans réponse, elle reste à poser.
-        return stay(answer === 'stay' ? 'wait' : 'to_ask');
+    if (before.check === 'to_ask' && answer === 'advance') {
+        if (final) return { ...stay(null), completed: true };
+        return advance();
     }
-    return stay(complete ? 'to_ask' : null);
+    if (!axesDone) return stay(null);
+    // Phase 1 : un survol, pas une partie du livre. Couvert = on avance.
+    if (phase === 1) return advance();
+    // Une étape ne dure plus indéfiniment (voir MAX_EXTRA_CALLS).
+    if (!final && rounds >= MAX_EXTRA_CALLS) return advance();
+    // Des sujets propres restent à raconter : on leur laisse un peu de temps avant de demander.
+    if (topicsOpen && rounds < TOPICS_GRACE_CALLS && before.check === null) return stay(null);
+    // « J'ai encore des choses à dire » : on reste, et on ne repose pas la
+    // question à l'appel d'après. Sans réponse, elle reste à poser.
+    if (before.check === 'to_ask') return stay(answer === 'stay' ? 'wait' : 'to_ask');
+    return stay('to_ask');
 }
