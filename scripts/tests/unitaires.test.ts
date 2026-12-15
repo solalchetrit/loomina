@@ -103,11 +103,11 @@ test('un sujet finalement raconté n\'est plus sans objet', () => {
     assert.deepEqual(s.state.covered, ['couple']);
 });
 
-test('un sujet propre encore ouvert empêche de proposer la suite', () => {
+test('un sujet propre encore ouvert retarde la question, sans compter dans le pourcentage', () => {
     const topics: Topic[] = [{ id: 1, phase: 3, label: 'La crêperie', status: 'open' }];
     const s = stepPhase(empty(3), { covered: all(3) }, 'none', topics);
     assert.equal(s.state.check, null);
-    assert.equal(s.progress, 90); // 9 sujets sur 10
+    assert.equal(s.progress, 100); // les sujets de base sont tous couverts (15/12/2026)
     const done = stepPhase(empty(3), { covered: all(3) }, 'none', [{ ...topics[0], status: 'done' }]);
     assert.equal(done.state.check, 'to_ask');
 });

@@ -373,26 +373,28 @@ export function untouchedAxes(state: PhaseState, told: ToldScene[]): Axis[] {
 export const openTopics = (topics: Topic[], phase: Phase): Topic[] => topics.filter((t) => t.phase === phase && t.status === 'open');
 
 /**
- * Part des sujets traités : sujets de base qui concernent la personne, plus
- * ses sujets propres. Avec les scènes racontées (`told`), un sujet entamé
- * compte pour sa part (une scène sur trois = un tiers) : l'avancement
- * affiché à l'auteur bouge à chaque appel, pas seulement quand un sujet
- * est bouclé.
+ * Part des sujets de base traités dans l'étape. Avec les scènes racontées
+ * (`told`), un sujet entamé compte pour sa part (une scène sur trois = un
+ * tiers) : l'avancement affiché à l'auteur bouge à chaque appel.
+ *
+ * Les sujets propres (`topics`) ne comptent plus dans le pourcentage depuis
+ * le 15/12/2026 : la liste se remplit vite (60 pour Patricia) et le
+ * Directeur ne coche pas toujours ce qui a été raconté (16 sujets « ouverts »
+ * sur 19 en enfance, la plupart déjà racontés). Mémo restait à 23 % sur une
+ * étape presque finie, puis sautait d'un coup à l'étape suivante. Ils restent
+ * des pistes pour la voix et retardent un peu la question (voir stepPhase).
  */
 export function coverage(phase: Phase, state: Pick<PhaseState, 'covered' | 'skipped'>, topics: Topic[] = [], told: ToldScene[] = []): number {
+    void topics;
     const skipped = new Set(validKeys(phase, state.skipped));
     const base = PHASE_AXES[phase].filter((a) => !skipped.has(a.key));
     const covered = new Set(validKeys(phase, state.covered));
-    const own = topics.filter((t) => t.phase === phase);
-    const total = base.length + own.length;
-    if (!total) return 100;
+    if (!base.length) return 100;
     const counts = countsScenes(phase) ? sceneCounts(told) : {};
     const part = (key: string) => (covered.has(key) ? 1 : Math.min(1, (counts[key] ?? 0) / axisDepth(key)));
-    const done = base.reduce((sum, a) => sum + part(a.key), 0) + own.filter((t) => t.status !== 'open').length;
-    const pct = Math.round((100 * done) / total);
+    const pct = Math.round((100 * base.reduce((sum, a) => sum + part(a.key), 0)) / base.length);
     // 100 % veut dire « tout est couvert » : jamais par arrondi.
-    const complete = base.every((a) => covered.has(a.key)) && own.every((t) => t.status !== 'open');
-    return complete ? 100 : Math.min(99, pct);
+    return base.every((a) => covered.has(a.key)) ? 100 : Math.min(99, pct);
 }
 
 /**
