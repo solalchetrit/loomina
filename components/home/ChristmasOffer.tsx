@@ -18,14 +18,16 @@ const STEPS = [
  * panneau sombre sous le haut de page, avec le compte à rebours jusqu'au
  * 24 décembre. Disparaît tout seul quand l'offre est finie.
  */
-export default function ChristmasOffer() {
+export default function ChristmasOffer({ top = false }: { top?: boolean }) {
   const { active } = useLaunchOffer();
-  if (!active) return null;
+  // En haut de page (page Offre, Solal 16/12/2026) : après Noël, on garde le dégagement sous le menu.
+  if (!active) return top ? <div className="page-top" aria-hidden /> : null;
+  const Title = top ? "h1" : "h2";
 
   return (
-    <section className="section-y mx-auto w-full max-w-[1240px] px-5 sm:px-6" aria-labelledby="offre-de-noel-titre">
+    <section className={`${top ? "page-top section-b" : "section-y"} mx-auto w-full max-w-[1240px] px-5 sm:px-6`} aria-labelledby="offre-de-noel-titre">
       {/* L'ancre est sur le panneau lui-même : un clic vers l'offre le cadre juste sous le menu. */}
-      <div id="offre-de-noel" className="scroll-mt-[calc(var(--promo-h,0px)-8px)] overflow-hidden rounded-[var(--radius-card)] border-t-[6px] border-[var(--noel)] bg-[var(--ink)] text-white" data-reveal>
+      <div id="offre-de-noel" className={`scroll-mt-[calc(var(--promo-h,0px)-8px)] overflow-hidden rounded-[var(--radius-card)] border-t-[6px] border-[var(--noel)] bg-[var(--ink)] text-white${top ? " rise" : ""}`} data-reveal={top ? undefined : true}>
         <div className="grid lg:grid-cols-[1.15fr_0.85fr]">
           <div className="p-6 sm:p-10 lg:p-12">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -36,9 +38,9 @@ export default function ChristmasOffer() {
               <span className="text-[15px] font-bold text-[var(--noel-bright)]">Jusqu’au {LAUNCH_OFFER.label} seulement</span>
             </p>
 
-            <h2 id="offre-de-noel-titre" className="mt-5 text-balance text-[clamp(2rem,4.4vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.04em] text-white">
+            <Title id="offre-de-noel-titre" className="mt-5 text-balance text-[clamp(2rem,4.4vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.04em] text-white">
               À Noël, offrez-lui le livre de sa vie
-            </h2>
+            </Title>
             <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-[#cfcfc8] md:text-[18px]">
               Le cadeau de Noël qu’on garde toute une vie. Pour le lancement de Loomina, le livre est à {LAUNCH_OFFER.price} € au lieu de {OFFER.regularPrice} €. L’offre s’arrête le soir du réveillon : après, le prix revient à {OFFER.regularPrice} €.
             </p>
