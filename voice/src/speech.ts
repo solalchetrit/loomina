@@ -13,9 +13,19 @@
  *
  * Aussi retirés : les astérisques et dièses du gras ou des titres (lus ou
  * prononcés bizarrement), les émojis.
+ *
+ * Écoute des démos du 16/12/2026 (pistes séparées, mesurées) :
+ * - le deux-points : « Je suis biographe : au téléphone » donnait deux petits
+ *   sons parasites après « biographe » (entendus « Lumina, Ostia »), à
+ *   chaque appel. Il devient une virgule.
+ * - l'apostrophe typographique (’) : « D’accord » était dit « D' » puis
+ *   « accord » avec un blanc de 0,3 s au milieu du mot (4 fois dans une
+ *   démo). Elle devient une apostrophe droite.
  */
 export function forVoice(text: string): string {
     return text
+        .replace(/[’ʼ]/g, "'")
+        .replace(/\s*:(?!\d)\s*/g, ', ')
         .replace(/!+(?=\s*\?)/g, '')
         .replace(/\s*!+/g, '.')
         .replace(/(?:\.{2,}|…)+/g, '.')
@@ -76,7 +86,9 @@ function noRecap(sentence: string): string {
 /** Une question double « X, ou Y ? » → « X ? » (une seule question, la première). */
 function noDoubleQuestion(sentence: string): string {
     if (!/\?\s*[»"”]?\s*$/.test(sentence)) return sentence;
-    const m = /,?\s+ou\s+(?!bien\s+sûr|non\b|pas\b|moins\b)/iu.exec(sentence);
+    // « pour vous, ou pour un proche ? » (démo) est un vrai choix à garder :
+    // la démo du 16/12/2026 a dit seulement « Vous pensez à ce livre pour vous ? ».
+    const m = /,?\s+ou\s+(?!bien\s+sûr|non\b|pas\b|moins\b|pour\s+une?\s+proche)/iu.exec(sentence);
     if (!m) return sentence;
     const before = sentence.slice(0, m.index);
     // Trop court pour être une vraie question (« Toi ou ta sœur ? ») : on garde.

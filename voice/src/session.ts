@@ -129,6 +129,18 @@ const DEMO_REPLY_DELAY_MS = Number(process.env.VOICE_DEMO_REPLY_DELAY_MS ?? 1000
 const DEMO_SHORT_DELAY_MS = Number(process.env.VOICE_DEMO_SHORT_DELAY_MS ?? 1400);
 const DEMO_UNFINISHED_DELAY_MS = Number(process.env.VOICE_DEMO_UNFINISHED_DELAY_MS ?? 2200);
 
+/**
+ * Écoute des démos du 16/12/2026 (pistes séparées) : des réponses courtes
+ * (« Clémence », « À Rouen », un prénom) n'ont jamais été transcrites, et la
+ * personne attendait 20 à 30 s dans le vide avant « Je suis toujours là ».
+ * Un appel d'essai a raccroché ainsi après avoir dit deux fois son prénom.
+ * En démo, sans rien entendre quelques secondes après la fin de la voix de
+ * Loomina, on redemande tout de suite.
+ */
+const DEMO_SILENCE_MS = Number(process.env.VOICE_DEMO_SILENCE_MS ?? 7000);
+/** En démo, à partir de ce moment la clôture ne peut plus être coupée (voir sendText). */
+const DEMO_CLOSING_SECONDS = 280;
+
 /** Loomina a déjà annoncé la fin de la démo (« bientôt au bout de nos cinq minutes »). */
 const END_ANNOUNCE = /(?:bientôt|presque)\s+(?:au bout|à la fin)|bout de nos cinq minutes/i;
 
@@ -190,6 +202,8 @@ export class CallSession {
     private endRequested = false;
     /** Loomina a dit au revoir sans marqueur de fin : on attend un dernier mot. */
     private closingSaid = false;
+    /** Heure estimée de la fin de la voix de clôture (démo) : on ne la coupe pas. */
+    private closingUntil = 0;
     /** La toute petite phrase d'au revoir a été dite (une seule fois). */
     private farewellSaid = false;
     /** Minuteur qui raccroche après la clôture. */
@@ -227,7 +241,8 @@ export class CallSession {
         if (this.plan.firstMessage) {
             this.turns.push({ role: 'bot', message: this.plan.firstMessage, time: Date.now() });
         }
-        this.armSilenceTimer();
+        // Le silence se compte après le bonjour (22 s en démo), pas dès le décroché.
+        this.armSilenceTimer(this.plan.firstMessage ? speechMs(this.plan.firstMessage) : 0);
         this.warmUp();
         this.maxTimer = setTimeout(() => {
             console.info(`[${this.callSid}] durée maximale atteinte`);
@@ -262,6 +277,9 @@ export class CallSession {
 
     async onPrompt(text: string, last: boolean): Promise<void> {
         if (this.finished) return;
+        // Pour retrouver les réponses jamais transcrites (démos du 16/12/2026) :
+        // l'heure et la taille de chaque transcription reçue, sans les mots.
+        console.info(`[${this.callSid}] transcription ${last ? 'finale' : 'partielle'} à ${((Date.now() - this.startedAt.getTime()) / 1000).toFixed(1)} s, ${words(text.trim())} mot(s)`);
         // Le narrateur parle encore : ce n'est pas un silence, et la
         // réponse prévue attend qu'il ait fini.
         if (!last) {
@@ -283,6 +301,12 @@ export class CallSession {
             this.closingSaid = false;
         }
 
+        // Démo : un « d'accord » pendant que la clôture se prépare ne l'annule pas.
+        if (this.plan.demo && this.generation && words(clean) <= 3
+            && (Date.now() - this.startedAt.getTime()) / 1000 >= DEMO_CLOSING_SECONDS) {
+            this.turns.push({ role: 'user', message: clean, time: Date.now() });
+            return;
+        }
         this.armSilenceTimer();
         // D'abord clore la réponse en cours (gardée telle que dite), puis
         // la phrase du narrateur : l'historique reste dans l'ordre.
@@ -601,6 +625,7 @@ export class CallSession {
             if (this.silenceTimer) clearTimeout(this.silenceTimer);
             // Laisser la voix finir la phrase d'au revoir avant de couper.
             const ms = Math.min(90_000, speechMs(spoken));
+            this.closingUntil = Date.now() + ms;
             if (!this.farewellSaid) this.endTimer = setTimeout(() => void this.end('assistant-ended-call'), ms);
         }
     }
@@ -656,7 +681,8 @@ export class CallSession {
     private armSilenceTimer(extraMs = 0): void {
         if (this.silenceTimer) clearTimeout(this.silenceTimer);
         this.silenceNudged = false;
-        this.silenceTimer = setTimeout(() => void this.onSilence(), config.limits.silenceSeconds * 1000 + extraMs);
+        const base = this.plan.demo && !this.silenceNudged ? DEMO_SILENCE_MS : config.limits.silenceSeconds * 1000;
+        this.silenceTimer = setTimeout(() => void this.onSilence(), base + extraMs);
     }
 
     private async onSilence(): Promise<void> {
@@ -665,9 +691,14 @@ export class CallSession {
         // votre temps. » dit APRÈS l'au revoir. Le minuteur de silence armé
         // pendant sa dernière phrase tombait au milieu de la longue clôture.
         if (this.endRequested || this.closingSaid) return;
+        // Une réponse est en préparation : ce n'est pas un silence.
+        if (this.generation) return this.armSilenceTimer();
         if (!this.silenceNudged) {
             this.silenceNudged = true;
-            const nudge = this.plan.metadata.politeness === 'tu' ? 'Je suis toujours là. Prends ton temps.' : 'Je suis toujours là. Prenez votre temps.';
+            const lastBot = [...this.turns].reverse().find((t) => t.role === 'bot');
+            const nudge = this.plan.demo && lastBot && /\?\s*[»"”]?\s*$/.test(lastBot.message)
+                ? "Pardon, je ne vous ai pas entendu. Vous pouvez répéter ?"
+                : this.plan.metadata.politeness === 'tu' ? 'Je suis toujours là. Prends ton temps.' : 'Je suis toujours là. Prenez votre temps.';
             this.sendText(nudge, true);
             this.turns.push({ role: 'bot', message: nudge, time: Date.now() });
             this.silenceTimer = setTimeout(() => void this.onSilence(), config.limits.hangupSilenceSeconds * 1000);
@@ -688,6 +719,11 @@ export class CallSession {
     private farewell(heard: string): void {
         this.turns.push({ role: 'user', message: heard, time: Date.now() });
         if (this.farewellSaid) return;
+        // Démo de Clémence (16/12/2026) : son « D'accord » pendant la clôture
+        // a coupé « Toute votre vie peut… » ; l'offre et le site n'ont jamais
+        // été dits. La clôture est maintenant dite en entier, et l'appel se
+        // termine à sa fin, sans petite phrase en plus.
+        if (Date.now() < this.closingUntil) return;
         this.farewellSaid = true;
         this.endRequested = true;
         this.cancelPendingReply();
@@ -715,7 +751,11 @@ export class CallSession {
 
     private sendText(token: string, last: boolean): void {
         // Tout ce qui part vers la voix passe par forVoice (speech.ts).
-        this.send({ type: 'text', token: forVoice(token), last });
+        // Démo : la clôture (offre, site, récit par SMS) est dite en entier,
+        // même si la personne dit « d'accord » par-dessus (16/12/2026).
+        const closing = this.plan.demo === true
+            && (this.endRequested || (Date.now() - this.startedAt.getTime()) / 1000 >= DEMO_CLOSING_SECONDS);
+        this.send({ type: 'text', token: forVoice(token), last, ...(closing ? { interruptible: false } : {}) });
     }
 
     private send(payload: Record<string, unknown>): void {
