@@ -9,6 +9,7 @@
 import type { Profile } from './db';
 import { SITE } from '../../config/site';
 import { magicLink } from './magic-link';
+import { isMutedRecipient } from './muted';
 
 const DASHBOARD = `${SITE.url.replace(/^https?:\/\//, '').replace(/^www\./, '')}/dashboard`;
 
@@ -23,7 +24,15 @@ export function personalizeSms(to: string, body: string): string {
     return body.replace(new RegExp(`(?:https?://)?(?:www\\.)?${DASHBOARD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/])`, 'g'), link);
 }
 
-export async function sendSms(to: string, body: string): Promise<boolean> {
+/**
+ * `team: true` pour les alertes à l'équipe : elles partent même vers un compte
+ * « sans messages » (lib/loomina/muted.ts), car c'est le numéro d'alerte de Solal.
+ */
+export async function sendSms(to: string, body: string, opts: { team?: boolean } = {}): Promise<boolean> {
+    if (!opts.team && (await isMutedRecipient(to))) {
+        console.log('[sms] compte sans messages : SMS non envoyé');
+        return false;
+    }
     const sid = process.env.TWILIO_ACCOUNT_SID;
     const token = process.env.TWILIO_AUTH_TOKEN;
     const from = process.env.LOOMINA_SMS_FROM?.trim() || 'Loomina';
