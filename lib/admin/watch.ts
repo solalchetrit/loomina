@@ -96,7 +96,8 @@ export async function sweepRelanceAlerts(now = new Date()): Promise<number> {
             const project = rows?.[0];
             if (!project) continue;
             const meta = (project.project_metadata ?? {}) as Meta;
-            if (meta.banc === true || typeof meta.refunded_at === 'string') continue;
+            // Pas d'alerte pour les comptes de test (Solal, 5/12/2026 : « Solal Test … à relancer »).
+            if (c.test || meta.banc === true || typeof meta.refunded_at === 'string') continue;
             const since = c.lastCallAt ?? c.orderedAt;
             const why = c.health === 'relancer' ? `a commandé il y a ${c.daysSinceOrder} jours et n'a pas encore fait de vrai appel` : `n'a pas appelé depuis ${c.daysSinceLastCall} jours`;
 
