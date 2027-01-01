@@ -372,7 +372,7 @@ export function renderRecap(d: RecapData): { subject: string; text: string; html
 
 export async function sendRecap(slot: RecapSlot, to = recapRecipients()): Promise<{ ok: boolean; subject: string; to: string[] }> {
     const mail = renderRecap(await gatherRecap(slot));
-    const results = await Promise.all(to.map((address) => sendEmail({ to: address, subject: mail.subject, text: mail.text, html: mail.html })));
+    const results = await Promise.all(to.map((address) => sendEmail({ to: address, subject: mail.subject, text: mail.text, html: mail.html, team: true })));
     return { ok: results.some(Boolean), subject: mail.subject, to };
 }
 
